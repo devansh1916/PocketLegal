@@ -527,7 +527,7 @@ print(f"Loading {MODEL_ID} with 4-bit NF4 quantization...")
 bnb_config = BitsAndBytesConfig(
     load_in_4bit=True,
     bnb_4bit_quant_type="nf4",
-    bnb_4bit_compute_dtype=torch.bfloat16,
+    bnb_4bit_compute_dtype=torch.float16,
     bnb_4bit_use_double_quant=True,
 )
 
@@ -535,7 +535,7 @@ model = AutoModelForCausalLM.from_pretrained(
     MODEL_ID,
     quantization_config=bnb_config,
     device_map="auto",
-    torch_dtype=torch.bfloat16,
+    torch_dtype=torch.float16,
     token=HF_TOKEN,
 )
 model.config.use_cache = False
@@ -552,7 +552,7 @@ print(f"   GPU memory: {torch.cuda.memory_allocated()/1e9:.2f} GB")
 # ==============================================================================
 # CELL 9 — Attach LoRA Adapters
 # ==============================================================================
-# %%
+# %%    
 from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training, TaskType
 
 model = prepare_model_for_kbit_training(model)
@@ -602,23 +602,22 @@ smoke_args = SFTConfig(
     eval_steps=20,
     save_steps=50,
     learning_rate=LEARNING_RATE,
-    bf16=True,
+    fp16=True,
     max_grad_norm=0.3,
     warmup_ratio=0.1,
     lr_scheduler_type="cosine",
     report_to="none",
-    max_seq_length=MAX_SEQ_LEN,
+    eval_strategy="steps",
+    max_length=MAX_SEQ_LEN,
     dataset_text_field="text",
     packing=False,
-    evaluation_strategy="steps",
 )
 
 smoke_trainer = SFTTrainer(
     model=model,
     train_dataset=smoke_train,
     eval_dataset=smoke_val,
-    peft_config=lora_config,
-    tokenizer=tokenizer,
+    processing_class=tokenizer,
     args=smoke_args,
 )
 
@@ -735,25 +734,24 @@ full_args = SFTConfig(
     eval_steps=100,
     learning_rate=LEARNING_RATE,
     weight_decay=0.001,
-    bf16=True,
+    fp16=True,
     max_grad_norm=0.3,
     warmup_ratio=0.05,
     group_by_length=True,
     lr_scheduler_type="cosine",
     report_to="none",
-    max_seq_length=MAX_SEQ_LEN,
+    eval_strategy="steps",
+    load_best_model_at_end=True,
+    max_length=MAX_SEQ_LEN,
     dataset_text_field="text",
     packing=False,
-    evaluation_strategy="steps",
-    load_best_model_at_end=True,
 )
 
 full_trainer = SFTTrainer(
     model=model,
     train_dataset=train_dataset,
     eval_dataset=val_dataset,
-    peft_config=lora_config,
-    tokenizer=tokenizer,
+    processing_class=tokenizer,
     args=full_args,
 )
 
