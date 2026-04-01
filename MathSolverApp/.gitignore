@@ -46,4 +46,4 @@ ios/IPHONEOS_DEPLOYMENT_TARGET
 .env.production.local
 
 # Models (Local GGUF assets should usually stay in /assets, but large ones may be ignored if preferred)
-# MathSolverApp/android/app/src/main/assets/*.gguf
+android/app/src/main/assets/*.gguf

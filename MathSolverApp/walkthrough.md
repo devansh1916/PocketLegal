@@ -1,29 +1,33 @@
-# Walkthrough: Offline Math Solver
+# Walkthrough: Running the Handwritten Math Solver
 
-Built entirely offline for the "RunAnywhere" Hackathon. This app digitizes handwritten math and solves it without any cloud interaction.
+The dependencies are installed! Follow these final steps to launch the "Intelligent Whiteboard".
 
-## UI Aesthetic (Notes Style)
-The UI has been built to match the requested premium "Notes" aesthetic:
-- **Dashboard**: A dark-mode grid of past solved equations.
-- **Card Components**: Quick previews of the expression and its evaluated answer.
-- **FAB**: A high-visibility Floating Action Button to launch the camera instantly.
+### Step 1: Place the Model Asset (The "Brain")
+1. **Download**: [Qwen2.5-0.5B-Instruct GGUF](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf).
+2. **Move to Project**: Place the file in:
+   `MathSolverApp/android/app/src/main/assets/`
 
-## The Hybrid ML Pipeline
-To ensure 100% reliability and zero latency:
-1. **The Eyes (OCR)**: `ML Kit` extracts raw text blocks from the camera frame.
-2. **The Brain (LLM)**: `llama.rn` runs `Qwen2.5-0.5B` locally to parse the messy OCR text into a clean mathematical string (e.g., "sqrt(16) + 5").
-3. **The Hands (Solver)**: `mathjs` evaluates the string deterministically.
+### Step 2: Launch the Prototype
+Ensure your Android phone is connected via USB (with Debugging enabled) or your emulator is running.
+```cmd
+npx react-native run-android
+```
 
-## Implementation Details
-- **Location**: [`MathSolverApp/`](file:///c:/Users/Sudhit/Documents/Study%20Material/Projects/PocketLegal/MathSolverApp)
-- **Core Logic**: [`App.tsx`](file:///c:/Users/Sudhit/Documents/Study%20Material/Projects/PocketLegal/MathSolverApp/App.tsx)
-- **Services**: Found in `src/services/` ([OcrService.ts](file:///c:/Users/Sudhit/Documents/Study%20Material/Projects/PocketLegal/MathSolverApp/src/services/OcrService.ts), [LlmService.ts](file:///c:/Users/Sudhit/Documents/Study%20Material/Projects/PocketLegal/MathSolverApp/src/services/LlmService.ts), [SolverService.ts](file:///c:/Users/Sudhit/Documents/Study%20Material/Projects/PocketLegal/MathSolverApp/src/services/SolverService.ts)).
+### Step 3: Proving "100% Offline"
+To wow the judges, demonstrate the app in **Airplane Mode**:
+1. Open the "Math Notes" app.
+2. Scribble a math equation (e.g., `(22 + 8) * 4`) in the Smart Whiteboard Area.
+3. Wait 1 second—the result `120` will appear in a gold-tinted badge.
 
-## Debugging & Verification
-Every step of the process is logged to the console with the prefix `[MATH_SOLVER_DEBUG]`. You can verify:
-- Raw OCR text output.
-- The LLM's sanitized equation string.
-- The final mathematical result.
+### Step 4: Live Debugging
+If judges ask how the AI works, run this in your terminal to show the data flow:
+```cmd
+adb logcat | findstr MATH_SOLVER_DEBUG
+```
+This traces:
+- **[INK]**: Raw stroke capture.
+- **[LLM]**: The sanitized equation string parsed by Qwen.
+- **[SOLVER]**: The final result computed by mathjs.
 
-> [!TIP]
-> Use `adb logcat | grep MATH_SOLVER_DEBUG` to monitor the pipeline live on your device during the presentation.
+---
+**Hackathon Status**: Build Environment Ready. Logic Complete.
