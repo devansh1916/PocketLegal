@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   SafeAreaView,
   StyleSheet,
@@ -8,66 +8,67 @@ import {
   TouchableOpacity,
   StatusBar,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
-import { Plus, History, Calculator, X, Zap } from 'lucide-react-native';
-import { Camera, useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
-import { MainPipeline, FinalResult } from './src/services/MainPipeline';
+import { Plus, History, Calculator, Trash2, CheckCircle2 } from 'lucide-react-native';
+import MathCanvas, { Stroke } from './src/components/MathCanvas';
+import { InkService } from './src/services/InkService';
+import { LlmService } from './src/services/LlmService';
+import { SolverService } from './src/services/SolverService';
 import { Logger } from './src/services/Logger';
 
 // --- APP COMPONENT ---
 
-interface MathResult extends FinalResult {
+interface MathResult {
   id: string;
+  expression: string;
+  answer: string;
   date: string;
 }
 
 const App = () => {
   const [history, setHistory] = useState<MathResult[]>([
-    { id: '1', expression: '2 + 2 * 10', answer: '22', rawText: '2 + 2 * 10', date: '07/03/2026' },
+    { id: '1', expression: '2 + 2 * 10', answer: '22', date: '07/03/2026' },
   ]);
 
-  const [isCameraActive, setIsCameraActive] = useState(false);
+  const [isWritingActive, setIsWritingActive] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  
-  const { hasPermission, requestPermission } = useCameraPermission();
-  const device = useCameraDevice('back');
-  const camera = useRef<Camera>(null);
+  const [currentResult, setCurrentResult] = useState<string | null>(null);
 
   useEffect(() => {
-    Logger.debug('App Initialized');
-    if (!hasPermission) {
-      requestPermission();
-    }
-  }, [hasPermission]);
+    Logger.debug('Handwritten Math App Initialized');
+  }, []);
 
-  const handleCapture = async () => {
-    if (!camera.current) return;
+  const handleSolve = async (strokes: Stroke[]) => {
+    if (strokes.length === 0) return;
     
     setIsProcessing(true);
-    Logger.trace('UI', 'Capture triggered');
+    Logger.trace('UI', 'Solving handwriting...');
 
     try {
-      const photo = await camera.current.takePhoto({
-        flash: 'off',
-      });
+      // 1. Digital Ink -> Text
+      const rawText = await InkService.recognizeStrokes(strokes);
       
-      Logger.debug('Photo Captured', { path: photo.path });
+      // 2. Text -> Clean Equation (LLM)
+      const equation = await LlmService.parseEquation(rawText);
       
-      const result = await MainPipeline.processImage(`file://${photo.path}`);
+      // 3. Equation -> Answer (mathjs)
+      const answer = SolverService.calculate(equation);
+      
+      setCurrentResult(answer);
       
       const newEntry: MathResult = {
-        ...result,
         id: Date.now().toString(),
+        expression: equation,
+        answer: answer,
         date: new Date().toLocaleDateString(),
       };
 
       setHistory(prev => [newEntry, ...prev]);
-      setIsCameraActive(false);
-      
-      Alert.alert('Equation Solved!', `${result.equation} = ${result.answer}`);
+      Logger.debug('Handwriting Solved', { equation, answer });
     } catch (error) {
-      Logger.error('Pipeline Error', error);
-      Alert.alert('Error', 'Failed to solve equation. Check logs.');
+      Logger.error('Handwriting Solver Error', error);
+      Alert.alert('Error', 'Failed to recognize math. Try again.');
     } finally {
       setIsProcessing(false);
     }
@@ -84,74 +85,56 @@ const App = () => {
     </View>
   );
 
-  if (isCameraActive && device) {
-    return (
-      <View style={styles.cameraContainer}>
-        <Camera
-          ref={camera}
-          style={StyleSheet.absoluteFill}
-          device={device}
-          isActive={true}
-          photo={true}
-        />
-        
-        {/* Camera Overlay */}
-        <SafeAreaView style={styles.cameraOverlay}>
-          <TouchableOpacity 
-            style={styles.closeButton}
-            onPress={() => setIsCameraActive(false)}
-          >
-            <X color="#FFF" size={30} />
-          </TouchableOpacity>
-
-          <View style={styles.cameraGuide}>
-            <Text style={styles.guideText}>Center your equation</Text>
-          </View>
-
-          <TouchableOpacity 
-            style={styles.captureButton}
-            onPress={handleCapture}
-            disabled={isProcessing}
-          >
-            <View style={styles.captureInner}>
-              {isProcessing ? <Zap color="#000" size={30} /> : <Camera color="#000" size={30} />}
-            </View>
-          </TouchableOpacity>
-        </SafeAreaView>
-      </View>
-    );
-  }
-
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" />
       
-      {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Math Solver</Text>
+        <Text style={styles.headerTitle}>Math Notes</Text>
         <Text style={styles.headerSubtitle}>{history.length} solved equations</Text>
       </View>
 
-      {/* Categories */}
-      <View style={styles.categories}>
-        <View style={[styles.categoryPill, styles.activePill]}>
-          <Text style={styles.activePillText}>History</Text>
+      {/* Special Writing Area */}
+      <View style={styles.writingAreaContainer}>
+        <View style={styles.areaHeader}>
+          <Text style={styles.areaTitle}>Smart Whiteboard Area</Text>
+          {isProcessing && <ActivityIndicator color="#F7CE46" size="small" />}
+          {currentResult && !isProcessing && (
+            <View style={styles.resultBadge}>
+              <CheckCircle2 color="#F7CE46" size={16} />
+              <Text style={styles.resultText}>Answer: {currentResult}</Text>
+            </View>
+          )}
+        </View>
+        
+        <View style={styles.canvasWrapper}>
+          <MathCanvas onStrokeComplete={handleSolve} />
+        </View>
+
+        <View style={styles.areaFooter}>
+          <Text style={styles.footerHint}>Write your equation above to solve</Text>
+          <TouchableOpacity onPress={() => setCurrentResult(null)}>
+            <Trash2 color="#888" size={20} />
+          </TouchableOpacity>
         </View>
       </View>
 
       {/* History Grid */}
-      <FlatList
-        data={history}
-        renderItem={renderHistoryItem}
-        keyExtractor={(item) => item.id}
-        numColumns={2}
-        contentContainerStyle={styles.listContent}
-      />
+      <View style={styles.historySection}>
+        <Text style={styles.sectionTitle}>History</Text>
+        <FlatList
+          data={history}
+          renderItem={renderHistoryItem}
+          keyExtractor={(item) => item.id}
+          numColumns={2}
+          contentContainerStyle={styles.listContent}
+        />
+      </View>
 
-      {/* FAB */}
+      {/* FAB - Quick Note */}
       <TouchableOpacity 
         style={styles.fab}
-        onPress={() => setIsCameraActive(true)}
+        onPress={() => Alert.alert('New Note', 'Creating a blank math note...')}
       >
         <Plus color="#000" size={32} />
       </TouchableOpacity>
@@ -174,26 +157,33 @@ const styles = StyleSheet.create({
   header: { padding: 20, marginTop: 10 },
   headerTitle: { fontSize: 34, fontWeight: 'bold', color: '#FFF' },
   headerSubtitle: { fontSize: 16, color: '#888', marginTop: 5 },
-  categories: { flexDirection: 'row', paddingHorizontal: 20, marginBottom: 20 },
-  categoryPill: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 20, backgroundColor: '#222' },
-  activePill: { backgroundColor: '#333' },
-  activePillText: { color: '#FFF', fontWeight: '500' },
-  listContent: { paddingHorizontal: 15 },
-  card: { flex: 1, backgroundColor: '#1C1C1E', borderRadius: 15, margin: 5, padding: 15, height: 160, justifyContent: 'space-between' },
-  cardTitle: { fontSize: 18, fontWeight: '600', color: '#FFF' },
-  cardResult: { fontSize: 22, color: '#F7CE46', fontWeight: 'bold', marginTop: 5 },
-  cardFooter: { flexDirection: 'row', alignItems: 'center', marginTop: 10 },
-  cardDate: { fontSize: 12, color: '#666', marginLeft: 5 },
-  fab: { position: 'absolute', right: 20, bottom: 40, width: 65, height: 65, borderRadius: 32.5, backgroundColor: '#F7CE46', justifyContent: 'center', alignItems: 'center', elevation: 5 },
+  writingAreaContainer: {
+    margin: 20,
+    backgroundColor: '#1C1C1E',
+    borderRadius: 20,
+    padding: 15,
+    height: 300,
+    borderWidth: 1,
+    borderColor: '#333',
+  },
+  areaHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  areaTitle: { color: '#888', fontSize: 12, fontWeight: '700', textTransform: 'uppercase' },
+  canvasWrapper: { flex: 1, borderRadius: 10, overflow: 'hidden' },
+  areaFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 },
+  footerHint: { color: '#444', fontSize: 12, fontStyle: 'italic' },
+  resultBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(247, 206, 70, 0.1)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
+  resultText: { color: '#F7CE46', fontWeight: 'bold', fontSize: 14, marginLeft: 5 },
+  historySection: { flex: 1, paddingHorizontal: 15 },
+  sectionTitle: { color: '#FFF', fontSize: 20, fontWeight: 'bold', marginBottom: 15, paddingHorizontal: 5 },
+  listContent: { paddingBottom: 100 },
+  card: { flex: 0.5, backgroundColor: '#1C1C1E', borderRadius: 15, margin: 5, padding: 15, height: 140, justifyContent: 'space-between' },
+  cardTitle: { fontSize: 16, fontWeight: '600', color: '#FFF' },
+  cardResult: { fontSize: 20, color: '#F7CE46', fontWeight: 'bold' },
+  cardFooter: { flexDirection: 'row', alignItems: 'center' },
+  cardDate: { fontSize: 11, color: '#444', marginLeft: 5 },
+  fab: { position: 'absolute', right: 20, bottom: 40, width: 65, height: 65, borderRadius: 32.5, backgroundColor: '#F7CE46', justifyContent: 'center', alignItems: 'center', elevation: 5, zIndex: 10 },
   bottomNav: { height: 60, backgroundColor: '#000', flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', borderTopWidth: 0.5, borderTopColor: '#222' },
   navItem: { padding: 10 },
-  cameraContainer: { flex: 1, backgroundColor: '#000' },
-  cameraOverlay: { flex: 1, justifyContent: 'space-between', alignItems: 'center', paddingVertical: 40 },
-  closeButton: { alignSelf: 'flex-start', marginLeft: 20, padding: 10 },
-  cameraGuide: { backgroundColor: 'rgba(0,0,0,0.5)', padding: 15, borderRadius: 20 },
-  guideText: { color: '#FFF', fontSize: 16 },
-  captureButton: { width: 80, height: 80, borderRadius: 40, backgroundColor: 'rgba(255,255,255,0.3)', justifyContent: 'center', alignItems: 'center' },
-  captureInner: { width: 65, height: 65, borderRadius: 32.5, backgroundColor: '#F7CE46', justifyContent: 'center', alignItems: 'center' },
 });
 
 export default App;
